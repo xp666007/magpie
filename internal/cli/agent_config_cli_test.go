@@ -8,7 +8,46 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/pelletier/go-toml/v2"
 )
+
+func TestCodexSessionProvider(t *testing.T) {
+	for _, key := range []string{"--key-env", "--key"} {
+		var out bytes.Buffer
+		args := []string{"config", "codex", "--provider-only", "--gateway", "http://localhost:3425/v1/", key, "TEST_KEY"}
+		if flag := strayFlag(append([]string{"agent"}, args...)); flag != "" {
+			t.Fatalf("command rejected %s", flag)
+		}
+		if err := agentConfigTo(&out, strings.NewReader(""), args); err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := toml.Unmarshal(out.Bytes(), &doc); err != nil {
+			t.Fatal(err)
+		}
+		providers, _ := doc["model_providers"].(map[string]any)
+		p, _ := providers["magpie-session"].(map[string]any)
+		if len(doc) != 1 || len(providers) != 1 || p["base_url"] != "http://localhost:3425/v1" ||
+			p["model_catalog_url"] != "http://localhost:3425/v1/codex/models" || p["wire_api"] != "responses" {
+			t.Fatalf("unexpected config: %s", out.String())
+		}
+		want, absent := "env_key", "experimental_bearer_token"
+		if key == "--key" {
+			want, absent = absent, want
+		}
+		if p[want] != "TEST_KEY" || p[absent] != nil {
+			t.Fatalf("wrong credential source for %s", key)
+		}
+	}
+	for _, spec := range []string{"claude", "codex --model a/b", "codex --models a/b", "codex --provider-only=false"} {
+		args := append([]string{"config", "--provider-only", "--gateway", "http://localhost:3425", "--key-env", "TEST_KEY"}, strings.Fields(spec)...)
+		var out bytes.Buffer
+		if err := agentConfigTo(&out, strings.NewReader(""), args); err == nil || out.Len() != 0 {
+			t.Errorf("accepted %s", spec)
+		}
+	}
+}
 
 // configHomeFiles is every file under the sandbox's HOME and config dirs, by
 // path, with its content: `magpie agent config` must leave them as they

@@ -19,6 +19,8 @@ import (
 	satomic "sync/atomic"
 	"time"
 
+	"github.com/pelletier/go-toml/v2"
+
 	"github.com/yetone/magpie/internal/access"
 	"github.com/yetone/magpie/internal/edit"
 	"github.com/yetone/magpie/internal/gateway"
@@ -61,6 +63,8 @@ type GenRequest struct {
 	Model string `json:"model,omitempty"`
 	// Models, when given, are the only models its lists hold.
 	Models []string `json:"models,omitempty"`
+	// ProviderOnly emits a Codex provider fragment for explicit thread selection.
+	ProviderOnly bool `json:"provider_only,omitempty"`
 }
 
 // GenFile is one file: its path under the agent's HOME, with / between
@@ -407,6 +411,12 @@ func Generate(req GenRequest) (GenResult, error) {
 	case strings.ContainsFunc(req.Version, func(r rune) bool { return r < ' ' || r == '"' || r == '\\' }) || len(req.Version) > 64:
 		return GenResult{}, genBad(fmt.Errorf("version %q is not an agent's version", req.Version))
 	}
+	if req.ProviderOnly {
+		if k.id != "codex" || req.Model != "" || req.Models != nil {
+			return GenResult{}, genBad(errors.New("--provider-only requires codex without --model or --models"))
+		}
+		return genCodexSessionProvider(gw, req)
+	}
 	// the models asked for, each one magpie gives the agent
 	shown, _ := provider.CatalogFor(k.id)
 	if len(shown) == 0 {
@@ -730,6 +740,41 @@ func genClean(files []GenFile, run *genRun, gw string, req GenRequest) error {
 // a variable.
 func genEnvNote(name, agent string) string {
 	return "set " + name + " to the gateway key where " + agent + " runs: the files read it from there"
+}
+
+// Use a separate id so a disconnect of the regular magpie provider cannot
+// move these threads back to OpenAI. Only the selected provider fetches the
+// gateway catalog. A top-level model_catalog_json would affect OpenAI too.
+func genCodexSessionProvider(gw string, req GenRequest) (GenResult, error) {
+	p := map[string]string{
+		"name":              "Magpie (session)",
+		"base_url":          gw + "/v1",
+		"wire_api":          "responses",
+		"model_catalog_url": gw + gateway.CodexCatalogPath,
+	}
+	notes := []string{
+		"Merge this table into ~/.codex/config.toml once. Keep OpenAI as the default and disconnect global magpie wiring first.",
+		"Choose magpie-session and a gateway model when starting a thread. Other threads keep their provider.",
+	}
+	if req.KeyEnv != "" {
+		p["env_key"] = req.KeyEnv
+		notes = append(notes, "Set "+req.KeyEnv+" in the environment that starts Codex.")
+	} else {
+		p["experimental_bearer_token"] = req.Key
+	}
+	body, err := toml.Marshal(p)
+	if err != nil {
+		return GenResult{}, err
+	}
+	return GenResult{
+		Agent: "codex",
+		Files: []GenFile{{
+			Path:    ".codex/magpie-session.toml",
+			Content: "[model_providers.magpie-session]\n" + string(body),
+			Mode:    "0600",
+		}},
+		Notes: notes,
+	}, nil
 }
 
 // genCodexEnv: Codex reads its provider's key from the variable env_key

@@ -233,7 +233,7 @@ const usage = `magpie — one place to pick every agent's model
   magpie agents                   list every supported agent
   magpie agents uninstall <agent> [--sessions] [--yes]
                                   uninstall an agent's CLI with the package manager that installed it
-  magpie agent config <agent> --gateway <url> (--key-env <NAME>|--key <key>|-) [--model <m>] [--models <a,b>] [--version <v>] [--json]
+  magpie agent config <agent> --gateway <url> (--key-env <NAME>|--key <key>|-) [--provider-only] [--model <m>] [--models <a,b>] [--version <v>] [--json]
                                   an agent's config files for a computer magpie isn't on (codex, claude, opencode, dsh),
                                   printed with their paths under its HOME; nothing is written here
   magpie settings [list|get <key>|set <key> <value>|reset <key>] [--json]

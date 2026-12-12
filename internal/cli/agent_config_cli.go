@@ -13,7 +13,7 @@ import (
 )
 
 // agentConfigUsage is `magpie agent config --help`.
-var agentConfigUsage = `usage: magpie agent config <agent> --gateway <url> (--key-env <NAME> | --key <key>|-) [--model <provider/model>] [--models <a,b,...>] [--version <v>] [--json]
+var agentConfigUsage = `usage: magpie agent config <agent> --gateway <url> (--key-env <NAME> | --key <key>|-) [--provider-only] [--model <provider/model>] [--models <a,b,...>] [--version <v>] [--json]
 
   An agent's config files for a computer magpie isn't on (a container, a
   sandbox, a server), printed, each with its path under that computer's
@@ -23,13 +23,14 @@ var agentConfigUsage = `usage: magpie agent config <agent> --gateway <url> (--ke
   --gateway        magpie's address as the agent reaches it, like http://magpie.lan:3425
   --key-env        the variable the gateway key is in where the agent runs: the files read it from there
   --key            the gateway key itself, written in the files (- reads it from stdin)
+  --provider-only  Codex only: print a provider table to merge for per-thread selection, keeping OpenAI as default
   --model          the model the agent starts on (magpie picks one otherwise)
   --models         the only models its lists hold (every model magpie gives it otherwise)
   --version        the agent's version there, for an agent whose files depend on it
   --json           {"agent","model","files":[{"path","content","mode"}],"notes"}
 
   Remote callers: POST ` + gateway.AgentConfigPath + ` with a gateway key and the same
-  values as JSON (agent, gateway, key_env or key, model, models, version).
+  values as JSON (agent, gateway, key_env or key, model, models, version, provider_only).
 `
 
 // agentConfigCmd is `magpie agent config …` (and `magpie agents config …`).
@@ -50,6 +51,13 @@ func agentConfigTo(out io.Writer, in io.Reader, args []string) error {
 				return fmt.Errorf("one agent at a time: %q and %q", req.Agent, a)
 			}
 			req.Agent = a
+			continue
+		}
+		if name == "--provider-only" {
+			if inline {
+				return fmt.Errorf("--provider-only takes no value")
+			}
+			req.ProviderOnly = true
 			continue
 		}
 		if name == "--json" {

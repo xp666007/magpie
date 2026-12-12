@@ -624,6 +624,37 @@ agent, so no format has a second copy. `magpie agent config` and the
 gateway's `POST /v1/magpie/agent-config` (`internal/gateway/agent_config.go`,
 through the `gateway.AgentConfig` hook) both call it.
 
+### Keep OpenAI as the default for Codex threads
+
+For a Codex client that supports choosing a provider at thread creation,
+generate just the gateway provider with
+
+```sh
+magpie agent config codex --provider-only --gateway http://127.0.0.1:3425 --key-env MAGPIE_GATEWAY_KEY
+```
+
+Disconnect global Codex wiring first and check that Codex uses its own
+ChatGPT login with no gateway override. Merge the printed
+`[model_providers.magpie-session]` table into `~/.codex/config.toml` once.
+The output is a fragment. Saving it next to config.toml alone has no effect.
+Set `MAGPIE_GATEWAY_KEY` to the gateway key in the environment that starts
+Codex, then restart the client.
+
+Leave the provider unset for a new OpenAI thread. For a gateway thread,
+choose `magpie-session` and a model from that provider. On app-server
+0.173.0, pass `modelProvider: "magpie-session"` to `model/list` and
+`thread/start`, with the chosen `model` on the latter. Switching just the
+model within a thread keeps its provider. Keep the table while those
+threads need to resume.
+
+`genCodexSessionProvider` scopes the live catalog to the provider with
+`model_catalog_url` and leaves the top-level model, catalog and endpoint
+alone. It rejects `--model` and `--models` because the gateway supplies
+the list at runtime. See `TestCodexSessionProvider` in
+[`agent_config_cli_test.go`](../../internal/cli/agent_config_cli_test.go).
+
+### Full agent files
+
 - **A place of its own.** One generation runs at a time (`genMu`). It
   builds a `place` with `gen` set whose HOME is a temporary folder named
   `magpie-gen-…`, a base `http://magpie-gen-<tok>.invalid:1` and a sentinel
